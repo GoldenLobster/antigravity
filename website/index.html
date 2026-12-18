@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Linux Antigravity — Unofficial Linux Packaging for Google Antigravity</title>
+  <meta name="description" content="Community-maintained native Linux packaging (RPM, DEB, Pacman, AppImage) and verification infrastructure for Google Antigravity.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="container">
+      <div class="badge">Unofficial Community Project · MIT-Licensed Packaging</div>
+      <h1>Linux Antigravity</h1>
+      <p class="subtitle">
+        Native Linux packaging and distribution infrastructure for the
+        <strong>Google Antigravity</strong> desktop application — clean
+        <code>/opt/google-antigravity</code> installation, desktop launcher integration,
+        official icon extraction, and user-data-safe upgrades and removal.
+      </p>
+      <p class="disclaimer">
+        Not affiliated with, endorsed by, or maintained by Google LLC. Google Antigravity is
+        proprietary software governed by the
+        <a href="https://antigravity.google/terms" target="_blank" rel="noopener noreferrer">Google Antigravity Terms of Service</a>.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#install">Install on Linux</a>
+        <a class="btn btn-secondary" href="#status">Release Status</a>
+        <a class="btn btn-secondary" href="https://github.com/linux-antigravity/linux-antigravity" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="status" class="card">
+      <h2>Release &amp; Packaging Status</h2>
+      <p class="muted">
+        Populated live from <code>data/releases.json</code>. Status values are never fabricated;
+        if metadata cannot be loaded, an explicit unavailable state is displayed.
+      </p>
+      <div id="status-grid" class="status-grid" aria-live="polite">
+        <div class="status-item">
+          <span class="label">Latest Upstream Version</span>
+          <strong id="st-version">Loading…</strong>
+        </div>
+        <div class="status-item">
+          <span class="label">Upstream Build ID</span>
+          <strong id="st-build">Loading…</strong>
+        </div>
+        <div class="status-item">
+          <span class="label">Supported Architectures</span>
+          <strong id="st-arches">Loading…</strong>
+        </div>
+        <div class="status-item">
+          <span class="label">Last Verified Check</span>
+          <strong id="st-checked">Loading…</strong>
+        </div>
+        <div class="status-item">
+          <span class="label">Distribution Mode</span>
+          <strong id="st-mode">Loading…</strong>
+        </div>
+        <div class="status-item">
+          <span class="label">Record Status</span>
+          <strong id="st-status">Loading…</strong>
+        </div>
+      </div>
+      <div id="status-error" class="alert hidden" role="alert"></div>
+    </section>
+
+    <section id="install" class="card">
+      <h2>Installation by Distribution</h2>
+      <p class="muted">
+        Public default mode downloads the official archive directly from Google over HTTPS,
+        verifies integrity, and builds a native package locally (zero third-party proprietary
+        binary mirroring). Organizations operating an authorized mirror can also install directly
+        via native signed repositories.
+      </p>
+
+      <div class="tabs" role="tablist" aria-label="Linux distributions">
+        <button class="tab active" role="tab" aria-selected="true" data-tab="fedora">Fedora / RHEL / openSUSE</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="debian">Debian / Ubuntu / Mint</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="arch">Arch / EndeavourOS</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="appimage">AppImage</button>
+      </div>
+
+      <div id="tab-fedora" class="tab-panel active">
+        <h3>Direct-from-Google Local RPM Build</h3>
+        <pre><code id="cmd-fedora-local">sudo dnf install -y python3 rpm-build desktop-file-utils
+git clone https://github.com/linux-antigravity/linux-antigravity.git
+cd linux-antigravity
+python3 -m scripts.install_local --format rpm --output-dir dist --install</code></pre>
+        <h3>Native RPM Repository (Authorized / Self-Hosted Mirror)</h3>
+        <pre><code>sudo curl -fsSL "${REPO_URL}/antigravity.repo" -o /etc/yum.repos.d/antigravity.repo
+sudo dnf install -y antigravity</code></pre>
+      </div>
+
+      <div id="tab-debian" class="tab-panel">
+        <h3>Direct-from-Google Local DEB Build</h3>
+        <pre><code>sudo apt update &amp;&amp; sudo apt install -y python3 dpkg-dev desktop-file-utils
+git clone https://github.com/linux-antigravity/linux-antigravity.git
+cd linux-antigravity
+python3 -m scripts.install_local --format deb --output-dir dist --install</code></pre>
+        <h3>Native APT Repository (Authorized / Self-Hosted Mirror)</h3>
+        <pre><code>sudo install -d -m 0755 /usr/share/keyrings
+curl -fsSL "${REPO_URL}/gpg-key.gpg" | sudo tee /usr/share/keyrings/linux-antigravity.gpg &gt;/dev/null
+sudo curl -fsSL "${REPO_URL}/antigravity.sources" -o /etc/apt/sources.list.d/antigravity.sources
+sudo apt update &amp;&amp; sudo apt install -y antigravity</code></pre>
+      </div>
+
+      <div id="tab-arch" class="tab-panel">
+        <h3>Build with Maintained PKGBUILD</h3>
+        <pre><code>git clone https://github.com/linux-antigravity/linux-antigravity.git
+cd linux-antigravity/packaging/arch
+cp ../common/antigravity.desktop.in ../common/antigravity-launcher.sh .
+makepkg -si</code></pre>
+        <h3>Native Pacman Repository (Authorized / Self-Hosted Mirror)</h3>
+        <pre><code># After importing and locally signing the repository GPG key with pacman-key:
+sudo pacman -Sy antigravity</code></pre>
+      </div>
+
+      <div id="tab-appimage" class="tab-panel">
+        <h3>Build Local AppImage or Verify Official Upstream AppImage</h3>
+        <pre><code>python3 -m scripts.install_local --format appimage --output-dir dist</code></pre>
+        <p class="muted">
+          Google also publishes official <code>Antigravity.AppImage</code> builds on Google Cloud
+          Storage with an official SHA-512 checksum in <code>latest-x64-linux.yml</code>. On
+          systems without <code>libfuse2</code>, launch with <code>--appimage-extract-and-run</code>.
+        </p>
+      </div>
+    </section>
+
+    <section class="card grid-2">
+      <div>
+        <h2>Native Desktop Integration</h2>
+        <ul>
+          <li>Installed cleanly in <code>/opt/google-antigravity/</code></li>
+          <li>System-wide command at <code>/usr/bin/antigravity</code></li>
+          <li>Validated freedesktop launcher at <code>/usr/share/applications/antigravity.desktop</code></li>
+          <li>Official 512&times;512 PNG icon extracted from <code>resources/app.asar</code></li>
+          <li>Built-in Electron self-updater stays disabled on native installs without patching Google binaries</li>
+          <li>Uninstallation preserves <code>~/.config/Antigravity</code>, <code>~/.gemini</code>, and workspaces</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Security &amp; Trust Transparency</h2>
+        <ul>
+          <li><strong>Upstream Authenticity:</strong> HTTPS-only allowlisted Google endpoints, exact <code>Content-Length</code>, GCS <code>CRC32C</code>, and manifest <code>SHA-512</code> where provided.</li>
+          <li><strong>Safe Extraction:</strong> Rejects path traversal, escaping symlinks, device nodes, and strips unexpected SUID bits.</li>
+          <li><strong>Signed Repositories:</strong> GPG-signed RPM <code>repomd.xml.asc</code>, APT <code>InRelease</code>/<code>Release.gpg</code>, and Pacman <code>.db.sig</code>/<code>.pkg.sig</code> with atomic publication.</li>
+          <li><strong>Honest Scope:</strong> Requires <code>glibc &gt;= 2.28</code>; Alpine (musl) and Flatpak are intentionally not advertised as natively supported.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>
+        Linux Antigravity · Unofficial community project · Packaging code licensed under MIT.
+        Google Antigravity is a proprietary product of Google LLC.
+      </p>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

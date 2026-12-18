@@ -1,0 +1,12 @@
+# Optional AppArmor profile for Ubuntu 24.04+ systems that restrict unprivileged
+# user namespaces (`kernel.apparmor_restrict_unprivileged_userns=1`).
+# Install to /etc/apparmor.d/antigravity and run: sudo apparmor_parser -r /etc/apparmor.d/antigravity
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile antigravity /opt/google-antigravity/antigravity-app flags=(unconfined) {
+  userns,
+
+  include if exists <local/antigravity>
+}

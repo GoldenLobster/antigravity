@@ -1,0 +1,123 @@
+name: Build Packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Upstream Antigravity version (e.g. 2.42.0)
+        required: true
+        type: string
+      build_id:
+        description: Upstream Antigravity build ID
+        required: true
+        type: string
+      release:
+        description: Package release number
+        required: false
+        default: "1"
+        type: string
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      build_id:
+        required: true
+        type: string
+      release:
+        required: false
+        default: "1"
+        type: string
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        arch: [x86_64, aarch64]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install native packaging utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            rpm dpkg-dev desktop-file-utils zstd squashfs-tools file curl
+
+      - name: Install optional C-accelerated CRC32C verifier
+        run: python3 -m pip install --quiet google-crc32c
+
+      - name: Download and verify official Google Antigravity archive
+        env:
+          AG_VERSION: ${{ inputs.version }}
+          AG_BUILD_ID: ${{ inputs.build_id }}
+          AG_ARCH: ${{ matrix.arch }}
+        run: |
+          if [ "$AG_ARCH" = "x86_64" ]; then
+            PLATFORM="linux-x64"
+          else
+            PLATFORM="linux-arm"
+          fi
+          URL="https://storage.googleapis.com/antigravity-public/antigravity-hub/${AG_VERSION}-${AG_BUILD_ID}/${PLATFORM}/Antigravity.tar.gz"
+          mkdir -p work dist
+          python3 -m scripts.upstream.downloader \
+            --url "$URL" \
+            --output "work/Antigravity-${AG_VERSION}-${AG_ARCH}.tar.gz" \
+            > "dist/verification-${AG_ARCH}.json"
+
+      - name: Build RPM, DEB, Pacman, and AppDir/AppImage packages
+        env:
+          AG_VERSION: ${{ inputs.version }}
+          AG_BUILD_ID: ${{ inputs.build_id }}
+          AG_RELEASE: ${{ inputs.release }}
+          AG_ARCH: ${{ matrix.arch }}
+        run: |
+          TARBALL="work/Antigravity-${AG_VERSION}-${AG_ARCH}.tar.gz"
+          python3 -m scripts.packaging.build_rpm \
+            --tarball "$TARBALL" \
+            --output-dir dist/rpm \
+            --arch "$AG_ARCH" \
+            --version "$AG_VERSION" \
+            --build-id "$AG_BUILD_ID" \
+            --release "$AG_RELEASE"
+
+          python3 -m scripts.packaging.build_deb \
+            --tarball "$TARBALL" \
+            --output-dir dist/deb \
+            --arch "$AG_ARCH" \
+            --version "$AG_VERSION" \
+            --build-id "$AG_BUILD_ID" \
+            --release "$AG_RELEASE"
+
+          python3 -m scripts.packaging.build_arch \
+            --tarball "$TARBALL" \
+            --output-dir dist/arch \
+            --arch "$AG_ARCH" \
+            --version "$AG_VERSION" \
+            --build-id "$AG_BUILD_ID" \
+            --pkgrel "$AG_RELEASE"
+
+          python3 -m scripts.packaging.build_appimage \
+            --tarball "$TARBALL" \
+            --output-dir dist/appimage \
+            --arch "$AG_ARCH" \
+            --version "$AG_VERSION" \
+            --build-id "$AG_BUILD_ID"
+
+      - name: Upload built packages (short retention for free-tier storage hygiene)
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.arch }}
+          path: dist/
+          retention-days: 1

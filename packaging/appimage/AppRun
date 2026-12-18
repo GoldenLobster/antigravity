@@ -1,0 +1,25 @@
+#!/bin/sh
+# AppImage entrypoint for Linux Antigravity
+set -eu
+
+HERE="$(dirname "$(readlink -f "$0")")"
+APP_DIR="${HERE}/opt/google-antigravity"
+EXECUTABLE="${APP_DIR}/@EXECUTABLE_RELPATH@"
+
+if [ ! -x "${EXECUTABLE}" ]; then
+    echo "Error: Antigravity executable not found at ${EXECUTABLE}" >&2
+    exit 1
+fi
+
+export LD_LIBRARY_PATH="${APP_DIR}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+if [ -z "${ELECTRON_OZONE_PLATFORM_HINT:-}" ]; then
+    export ELECTRON_OZONE_PLATFORM_HINT="auto"
+fi
+
+# When packaged as a community AppImage built from the official tarball,
+# disable the upstream self-updater if LINUX_ANTIGRAVITY_DISABLE_SELF_UPDATE=1
+if [ "${LINUX_ANTIGRAVITY_DISABLE_SELF_UPDATE:-0}" = "1" ]; then
+    unset APPIMAGE
+fi
+
+exec "${EXECUTABLE}" "$@"

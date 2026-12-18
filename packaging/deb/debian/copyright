@@ -1,0 +1,20 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Google Antigravity
+Source: https://antigravity.google/download
+
+Files: *
+Copyright: Google LLC
+License: Proprietary
+ Google Antigravity is proprietary software governed by the Google Terms of
+ Service and the Google Antigravity Additional Terms of Service:
+ https://antigravity.google/terms
+ .
+ Bundled Electron and Chromium third-party license notices are installed in
+ /opt/google-antigravity/LICENSE.electron.txt and
+ /opt/google-antigravity/LICENSES.chromium.html.
+
+Files: debian/*
+Copyright: 2026 Linux Antigravity Contributors
+License: MIT
+ Packaging metadata and scripts are licensed under the MIT License.
+ This package is unofficial and not affiliated with or endorsed by Google LLC.

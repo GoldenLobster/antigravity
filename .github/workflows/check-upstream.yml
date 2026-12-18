@@ -1,0 +1,58 @@
+name: Check Upstream Release
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      update_available:
+        description: Whether a newer upstream Antigravity release was detected
+        value: ${{ jobs.detect.outputs.update_available }}
+      version:
+        description: Detected upstream Antigravity version
+        value: ${{ jobs.detect.outputs.version }}
+      build_id:
+        description: Detected upstream build identifier
+        value: ${{ jobs.detect.outputs.build_id }}
+      full_release_id:
+        description: Canonical version-build identifier
+        value: ${{ jobs.detect.outputs.full_release_id }}
+      architectures:
+        description: Comma-separated available Linux architectures
+        value: ${{ jobs.detect.outputs.architectures }}
+
+permissions: {}
+
+jobs:
+  detect:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      update_available: ${{ steps.check.outputs.update_available }}
+      version: ${{ steps.check.outputs.version }}
+      build_id: ${{ steps.check.outputs.build_id }}
+      full_release_id: ${{ steps.check.outputs.full_release_id }}
+      architectures: ${{ steps.check.outputs.architectures }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Query official Google Antigravity Linux endpoints
+        id: check
+        run: |
+          python3 -m scripts.upstream.release_checker \
+            --state-file data/releases.json \
+            --output-json detected-release.json \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Upload detected release metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: detected-release
+          path: detected-release.json
+          retention-days: 1

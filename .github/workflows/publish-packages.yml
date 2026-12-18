@@ -1,0 +1,185 @@
+name: Publish Packages & Metadata
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        required: true
+        type: string
+      build_id:
+        required: true
+        type: string
+      release:
+        required: false
+        default: "1"
+        type: string
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      build_id:
+        required: true
+        type: string
+      release:
+        required: false
+        default: "1"
+        type: string
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install repository tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            rpm dpkg-dev zstd gnupg createrepo-c
+
+      - name: Download verified build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: built-artifacts
+          merge-multiple: true
+
+      - name: Update PKGBUILD, .SRCINFO, and data/releases.json
+        env:
+          AG_VERSION: ${{ inputs.version }}
+          AG_BUILD_ID: ${{ inputs.build_id }}
+          AG_RELEASE: ${{ inputs.release }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os
+          from pathlib import Path
+          from scripts.common.state import load_state, promote_published_release, save_state
+          from scripts.packaging.build_arch import render_pkgbuild, render_srcinfo
+
+          version = os.environ["AG_VERSION"]
+          build_id = os.environ["AG_BUILD_ID"]
+          release = os.environ["AG_RELEASE"]
+
+          ver_x64 = json.loads(Path("built-artifacts/verification-x86_64.json").read_text())
+          ver_arm = json.loads(Path("built-artifacts/verification-aarch64.json").read_text())
+
+          Path("packaging/arch/PKGBUILD").write_text(
+              render_pkgbuild(
+                  version=version,
+                  build_id=build_id,
+                  pkgrel=release,
+                  sha256_x86_64=ver_x64["sha256"],
+                  sha256_aarch64=ver_arm["sha256"],
+              ),
+              encoding="utf-8",
+          )
+          Path("packaging/arch/.SRCINFO").write_text(
+              render_srcinfo(
+                  version=version,
+                  build_id=build_id,
+                  pkgrel=release,
+                  sha256_x86_64=ver_x64["sha256"],
+                  sha256_aarch64=ver_arm["sha256"],
+              ),
+              encoding="utf-8",
+          )
+
+          state = load_state(Path("data/releases.json"))
+          record = {
+              "version": version,
+              "build_id": build_id,
+              "full_release_id": f"{version}-{build_id}",
+              "package_release": release,
+              "architectures": ["x86_64", "aarch64"],
+              "upstream_urls": {
+                  "x86_64": f"https://storage.googleapis.com/antigravity-public/antigravity-hub/{version}-{build_id}/linux-x64/Antigravity.tar.gz",
+                  "aarch64": f"https://storage.googleapis.com/antigravity-public/antigravity-hub/{version}-{build_id}/linux-arm/Antigravity.tar.gz",
+              },
+              "checksums": {
+                  "x86_64": {
+                      "sha256": ver_x64["sha256"],
+                      "sha512": ver_x64["sha512_hex"],
+                      "crc32c_b64": ver_x64["crc32c_b64"],
+                      "size_bytes": ver_x64["size_bytes"],
+                      "upstream_auth_level": ver_x64["upstream_auth_level"],
+                  },
+                  "aarch64": {
+                      "sha256": ver_arm["sha256"],
+                      "sha512": ver_arm["sha512_hex"],
+                      "crc32c_b64": ver_arm["crc32c_b64"],
+                      "size_bytes": ver_arm["size_bytes"],
+                      "upstream_auth_level": ver_arm["upstream_auth_level"],
+                  },
+              },
+              "status": "verified",
+          }
+          updated = promote_published_release(state, record)
+          save_state(updated, Path("data/releases.json"))
+          PYEOF
+
+      - name: Build and sign native repositories (only when binary redistribution is explicitly authorized)
+        if: ${{ vars.ALLOW_BINARY_REDISTRIBUTION == 'true' }}
+        env:
+          ALLOW_BINARY_REDISTRIBUTION: ${{ vars.ALLOW_BINARY_REDISTRIBUTION }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          REPO_BASE_URL: ${{ vars.REPO_BASE_URL || format('https://{0}.github.io/{1}/repo', github.repository_owner, github.event.repository.name) }}
+          AG_VERSION: ${{ inputs.version }}
+          AG_BUILD_ID: ${{ inputs.build_id }}
+        run: |
+          GPG_HOME="$(mktemp -d)"
+          chmod 700 "$GPG_HOME"
+          trap 'rm -rf "$GPG_HOME"' EXIT
+          if [ -n "$GPG_PRIVATE_KEY" ]; then
+            printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --homedir "$GPG_HOME" --batch --import
+          fi
+          python3 -m scripts.publishing.publish_repositories \
+            --artifacts-dir built-artifacts \
+            --output-dir published-repo \
+            --base-url "$REPO_BASE_URL" \
+            --version "$AG_VERSION" \
+            --build-id "$AG_BUILD_ID" \
+            --gpg-homedir "$GPG_HOME" \
+            --allow-binary-redistribution
+
+      - name: Commit updated release metadata and recipes
+        env:
+          AG_VERSION: ${{ inputs.version }}
+          AG_BUILD_ID: ${{ inputs.build_id }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/releases.json packaging/arch/PKGBUILD packaging/arch/.SRCINFO
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): update Antigravity packaging metadata to ${AG_VERSION}-${AG_BUILD_ID}"
+            git push
+          fi
+
+      - name: Publish GitHub Release (recipe & manifest bundle)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AG_VERSION: ${{ inputs.version }}
+          AG_BUILD_ID: ${{ inputs.build_id }}
+        run: |
+          TAG="v${AG_VERSION}-${AG_BUILD_ID}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              data/releases.json \
+              packaging/arch/PKGBUILD \
+              packaging/arch/.SRCINFO \
+              packaging/rpm/antigravity.spec \
+              --title "Google Antigravity ${AG_VERSION} (Linux Packaging)" \
+              --notes "Community-maintained Linux packaging metadata for Google Antigravity \`${AG_VERSION}-${AG_BUILD_ID}\`. Proprietary upstream binaries are downloaded directly from Google unless an authorized private mirror sets \`ALLOW_BINARY_REDISTRIBUTION=true\`."
+          fi

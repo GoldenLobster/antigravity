@@ -1,0 +1,53 @@
+name: Scheduled Upstream Update
+
+on:
+  schedule:
+    # Check approximately every 6 hours (minute 17 avoids top-of-hour runner contention)
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: Force rebuild even if version matches data/releases.json
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: antigravity-release-pipeline
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  check:
+    uses: ./.github/workflows/check-upstream.yml
+    permissions:
+      contents: read
+
+  build:
+    needs: check
+    if: ${{ needs.check.outputs.update_available == 'true' || inputs.force_rebuild == true }}
+    uses: ./.github/workflows/build-packages.yml
+    permissions:
+      contents: read
+    with:
+      version: ${{ needs.check.outputs.version }}
+      build_id: ${{ needs.check.outputs.build_id }}
+
+  test:
+    needs: [check, build]
+    uses: ./.github/workflows/test-packages.yml
+    permissions:
+      contents: read
+    with:
+      test_built_artifacts: true
+
+  publish:
+    needs: [check, build, test]
+    uses: ./.github/workflows/publish-packages.yml
+    permissions:
+      contents: write
+    with:
+      version: ${{ needs.check.outputs.version }}
+      build_id: ${{ needs.check.outputs.build_id }}
+    secrets: inherit

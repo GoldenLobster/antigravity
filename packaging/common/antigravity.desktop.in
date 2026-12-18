@@ -1,0 +1,14 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=@PRODUCT_NAME@
+GenericName=Agentic Development Environment
+Comment=@DESCRIPTION@
+Exec=/usr/bin/antigravity %U
+Icon=antigravity
+Terminal=false
+Categories=Development;IDE;
+Keywords=google;antigravity;ai;agent;development;coding;
+StartupNotify=true
+StartupWMClass=@STARTUP_WM_CLASS@
+MimeType=x-scheme-handler/antigravity;

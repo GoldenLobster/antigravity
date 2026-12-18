@@ -1,0 +1,115 @@
+name: Test Packages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      test_built_artifacts:
+        required: false
+        default: false
+        type: boolean
+
+permissions: {}
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            rpm dpkg-dev desktop-file-utils zstd squashfs-tools gnupg
+          python3 -m pip install --quiet pytest
+
+      - name: Run full automated test suite
+        run: pytest -v
+
+  container-install-tests:
+    needs: unit-tests
+    if: ${{ inputs.test_built_artifacts == true }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: fedora
+            image: fedora:41
+            pkg_format: rpm
+          - distro: ubuntu
+            image: ubuntu:24.04
+            pkg_format: deb
+          - distro: debian
+            image: debian:12
+            pkg_format: deb
+          - distro: arch
+            image: archlinux:latest
+            pkg_format: arch
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download built x86_64 packages
+        uses: actions/download-artifact@v4
+        with:
+          name: packages-x86_64
+          path: dist
+
+      - name: Test install, desktop integration, config preservation, and removal in ${{ matrix.image }}
+        env:
+          TEST_IMAGE: ${{ matrix.image }}
+          PKG_FORMAT: ${{ matrix.pkg_format }}
+        run: |
+          docker run --rm -v "$PWD/dist:/pkgs:ro" "$TEST_IMAGE" sh -eu -c '
+            mkdir -p /root/.config/Antigravity /root/.gemini
+            echo "keep-me" > /root/.config/Antigravity/settings.json
+            echo "keep-auth" > /root/.gemini/auth.json
+
+            if [ "'"$PKG_FORMAT"'" = "rpm" ]; then
+              dnf install -y desktop-file-utils /pkgs/rpm/*.rpm
+              test -x /usr/bin/antigravity
+              test -x /opt/google-antigravity/antigravity-app
+              test -f /usr/share/icons/hicolor/512x512/apps/antigravity.png
+              desktop-file-validate /usr/share/applications/antigravity.desktop
+              dnf remove -y antigravity
+            elif [ "'"$PKG_FORMAT"'" = "deb" ]; then
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y desktop-file-utils /pkgs/deb/*.deb
+              test -x /usr/bin/antigravity
+              test -x /opt/google-antigravity/antigravity-app
+              test -f /usr/share/icons/hicolor/512x512/apps/antigravity.png
+              desktop-file-validate /usr/share/applications/antigravity.desktop
+              apt-get remove -y antigravity
+            elif [ "'"$PKG_FORMAT"'" = "arch" ]; then
+              pacman -Sy --noconfirm desktop-file-utils
+              pacman -U --noconfirm /pkgs/arch/*.pkg.tar.zst
+              test -x /usr/bin/antigravity
+              test -x /opt/google-antigravity/antigravity-app
+              test -f /usr/share/icons/hicolor/512x512/apps/antigravity.png
+              desktop-file-validate /usr/share/applications/antigravity.desktop
+              pacman -Rns --noconfirm antigravity
+            fi
+
+            # Verify clean removal of system files and preservation of user data
+            test ! -e /opt/google-antigravity
+            test ! -e /usr/bin/antigravity
+            test ! -e /usr/share/applications/antigravity.desktop
+            grep -qx "keep-me" /root/.config/Antigravity/settings.json
+            grep -qx "keep-auth" /root/.gemini/auth.json
+          '

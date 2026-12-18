@@ -1,0 +1,133 @@
+# Maintainer: Linux Antigravity Contributors <maintainers@linux-antigravity.org>
+# Community-maintained unofficial package for Google Antigravity.
+# Not affiliated with, endorsed by, or maintained by Google LLC.
+
+pkgname=antigravity
+pkgver=2.42.0
+_build=6194469217894400
+pkgrel=1
+pkgdesc='Google Antigravity - Agentic Desktop Application (unofficial community package)'
+arch=('x86_64' 'aarch64')
+url='https://antigravity.google'
+license=('LicenseRef-Google-Antigravity')
+depends=(
+  'alsa-lib'
+  'at-spi2-core'
+  'cairo'
+  'dbus'
+  'expat'
+  'gcc-libs'
+  'glib2'
+  'glibc'
+  'gtk3'
+  'libcups'
+  'libx11'
+  'libxcb'
+  'libxcomposite'
+  'libxdamage'
+  'libxext'
+  'libxfixes'
+  'libxkbcommon'
+  'libxrandr'
+  'mesa'
+  'nspr'
+  'nss'
+  'pango'
+  'systemd-libs'
+  'xdg-utils'
+)
+optdepends=(
+  'libsecret: Secret Service / keyring credential storage'
+)
+makedepends=('python')
+options=('!strip' '!debug')
+install=antigravity.install
+
+source=(
+  'antigravity.desktop.in'
+  'antigravity-launcher.sh'
+)
+source_x86_64=(
+  "Antigravity-${pkgver}-${_build}-x86_64.tar.gz::https://storage.googleapis.com/antigravity-public/antigravity-hub/${pkgver}-${_build}/linux-x64/Antigravity.tar.gz"
+)
+source_aarch64=(
+  "Antigravity-${pkgver}-${_build}-aarch64.tar.gz::https://storage.googleapis.com/antigravity-public/antigravity-hub/${pkgver}-${_build}/linux-arm/Antigravity.tar.gz"
+)
+
+sha256sums=(
+  'SKIP'
+  'SKIP'
+)
+sha256sums_x86_64=(
+  '3d676365baf5620584ddd81e14f25b62d6886f8dd75305ec06d2827cbf8987b2'
+)
+sha256sums_aarch64=(
+  'SKIP'
+)
+
+package() {
+  local _src_dir
+  _src_dir=$(find "${srcdir}" -maxdepth 1 -mindepth 1 -type d -name 'Antigravity-*' | head -n 1)
+  if [ -z "${_src_dir}" ]; then
+    echo "Error: Could not locate extracted Antigravity directory in ${srcdir}" >&2
+    return 1
+  fi
+
+  local _exec_name="antigravity-app"
+  if [ ! -x "${_src_dir}/${_exec_name}" ]; then
+    echo "Error: Expected executable ${_exec_name} not found in ${_src_dir}" >&2
+    return 1
+  fi
+
+  # Install application files into /opt/google-antigravity
+  install -dm755 "${pkgdir}/opt/google-antigravity"
+  cp -a "${_src_dir}/." "${pkgdir}/opt/google-antigravity/"
+
+  # Ensure SUID sandbox permissions when user namespaces are restricted
+  if [ -f "${pkgdir}/opt/google-antigravity/chrome-sandbox" ]; then
+    chmod 4755 "${pkgdir}/opt/google-antigravity/chrome-sandbox"
+  fi
+
+  # System-wide launcher
+  install -dm755 "${pkgdir}/usr/bin"
+  sed "s|@EXECUTABLE_RELPATH@|${_exec_name}|g" "${srcdir}/antigravity-launcher.sh" \
+    > "${pkgdir}/usr/bin/antigravity"
+  chmod 755 "${pkgdir}/usr/bin/antigravity"
+
+  # Desktop entry
+  install -dm755 "${pkgdir}/usr/share/applications"
+  sed \
+    -e "s|@PRODUCT_NAME@|Antigravity|g" \
+    -e "s|@DESCRIPTION@|Google Antigravity - Agentic Desktop Application|g" \
+    -e "s|@STARTUP_WM_CLASS@|Antigravity|g" \
+    "${srcdir}/antigravity.desktop.in" \
+    > "${pkgdir}/usr/share/applications/antigravity.desktop"
+  chmod 644 "${pkgdir}/usr/share/applications/antigravity.desktop"
+
+  # Extract official 512x512 PNG icon directly from resources/app.asar
+  install -dm755 "${pkgdir}/usr/share/icons/hicolor/512x512/apps"
+  python3 - "${pkgdir}/opt/google-antigravity/resources/app.asar" \
+    "${pkgdir}/usr/share/icons/hicolor/512x512/apps/antigravity.png" <<'PYEOF'
+import json, struct, sys
+asar_path, out_png = sys.argv[1], sys.argv[2]
+with open(asar_path, "rb") as f:
+    _, header_size, _, json_len = struct.unpack("<IIII", f.read(16))
+    meta = json.loads(f.read(json_len).decode("utf-8"))
+    info = meta["files"]["icon.png"]
+    f.seek(8 + header_size + int(info["offset"]))
+    with open(out_png, "wb") as out:
+        out.write(f.read(int(info["size"])))
+PYEOF
+  chmod 644 "${pkgdir}/usr/share/icons/hicolor/512x512/apps/antigravity.png"
+
+  # License / terms notice
+  install -dm755 "${pkgdir}/usr/share/licenses/${pkgname}"
+  cat > "${pkgdir}/usr/share/licenses/${pkgname}/NOTICE.txt" <<'EOF'
+Google Antigravity is proprietary software owned by Google LLC.
+Use is governed by the Google Terms of Service and the Google Antigravity
+Additional Terms of Service: https://antigravity.google/terms
+
+This package is community-maintained and unofficial.
+EOF
+  chmod 644 "${pkgdir}/usr/share/licenses/${pkgname}/NOTICE.txt"
+}

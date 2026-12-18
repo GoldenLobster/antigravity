@@ -1,0 +1,8 @@
+<services>
+  <!--
+    Open Build Service source service template for private/authorized OBS instances.
+    Public build.opensuse.org prohibits redistributing proprietary binaries without
+    explicit upstream redistribution authorization.
+  -->
+  <service name="set_version" mode="manual"/>
+</services>

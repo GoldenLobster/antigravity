@@ -25,7 +25,7 @@ import tempfile
 from typing import Any, Dict, Optional
 
 from scripts.common.state import utc_now_iso
-from scripts.publishing.gpg_utils import gpg_export_public_key, gpg_verify
+from scripts.publishing.gpg_utils import gpg_export_public_key, gpg_verify, rpm_verify_signature
 from scripts.publishing.repo_arch import build_pacman_repository, render_pacman_conf_snippet
 from scripts.publishing.repo_deb import build_deb_repository, render_apt_sources_file
 from scripts.publishing.repo_rpm import build_rpm_repository, render_yum_repo_file
@@ -42,6 +42,10 @@ def publish_repositories(
     gpg_key_id: Optional[str] = None,
     gpg_homedir: Optional[Path] = None,
     gpg_passphrase: Optional[str] = None,
+    formats: tuple[str, ...] = ("rpm", "deb", "arch"),
+    rpm_package_base_url: Optional[str] = None,
+    signed_rpms_out_dir: Optional[Path] = None,
+    require_rpm_signing: bool = False,
 ) -> Dict[str, Any]:
     """Build, sign, verify, and atomically publish RPM, APT, and Pacman repositories."""
     if not allow_binary_redistribution:
@@ -52,9 +56,9 @@ def publish_repositories(
             "when publishing to an authorized or private internal repository."
         )
 
-    rpms = sorted(artifacts_dir.rglob("*.rpm"))
-    debs = sorted(artifacts_dir.rglob("*.deb"))
-    arch_pkgs = sorted(artifacts_dir.rglob("*.pkg.tar.zst"))
+    rpms = sorted(artifacts_dir.rglob("*.rpm")) if "rpm" in formats else []
+    debs = sorted(artifacts_dir.rglob("*.deb")) if "deb" in formats else []
+    arch_pkgs = sorted(artifacts_dir.rglob("*.pkg.tar.zst")) if "arch" in formats else []
 
     if not (rpms or debs or arch_pkgs):
         raise ValueError(f"No .rpm, .deb, or .pkg.tar.zst packages found in {artifacts_dir}")
@@ -67,9 +71,10 @@ def publish_repositories(
     try:
         published_formats: dict[str, Any] = {}
         key_url = f"{base_url.rstrip('/')}/gpg-key.asc"
+        pubkey_asc: Optional[Path] = None
 
         if gpg_key_id:
-            gpg_export_public_key(
+            pubkey_asc = gpg_export_public_key(
                 stage_dir / "gpg-key.asc",
                 key_id=gpg_key_id,
                 armor=True,
@@ -90,12 +95,15 @@ def publish_repositories(
                 gpg_key_id=gpg_key_id,
                 gpg_homedir=gpg_homedir,
                 gpg_passphrase=gpg_passphrase,
+                package_base_url=rpm_package_base_url,
+                signed_rpms_out_dir=signed_rpms_out_dir,
+                require_rpm_signing=require_rpm_signing,
             )
             (stage_dir / "antigravity.repo").write_text(
                 render_yum_repo_file(base_url, key_url),
                 encoding="utf-8",
             )
-            # Verify every generated repomd.xml and signature
+            # Verify every generated repomd.xml, repomd.xml.asc, and signed RPM header
             for arch, repomd in repomds.items():
                 if not repomd.is_file():
                     raise RuntimeError(f"Missing RPM repomd.xml for {arch}")
@@ -103,10 +111,18 @@ def publish_repositories(
                     repomd.with_suffix(".xml.asc"), repomd, gpg_homedir=gpg_homedir
                 ):
                     raise RuntimeError(f"GPG verification failed for RPM repomd.xml ({arch})")
+            if gpg_key_id and pubkey_asc and shutil.which("rpmsign"):
+                verify_dir = signed_rpms_out_dir if signed_rpms_out_dir else rpm_root
+                for signed_rpm in sorted(verify_dir.rglob("*.rpm")):
+                    if not rpm_verify_signature(signed_rpm, pubkey_asc):
+                        raise RuntimeError(
+                            f"RPM OpenPGP signature verification failed for {signed_rpm.name}"
+                        )
             published_formats["rpm"] = {
                 "architectures": sorted(repomds.keys()),
                 "packages": [p.name for p in rpms],
                 "signed": bool(gpg_key_id),
+                "package_base_url": rpm_package_base_url,
             }
 
         if debs:
@@ -207,11 +223,37 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--gpg-key-id", default=os.environ.get("GPG_KEY_ID"))
     parser.add_argument("--gpg-homedir", type=Path, default=None)
     parser.add_argument(
+        "--formats",
+        default="rpm,deb,arch",
+        help="Comma-separated repository formats to publish (default: rpm,deb,arch)",
+    )
+    parser.add_argument(
+        "--rpm-package-base-url",
+        default=None,
+        help=(
+            "External base URL for RPM <location xml:base=...> (e.g., GitHub Releases "
+            "download URL) so only tiny repodata/ is stored in --output-dir"
+        ),
+    )
+    parser.add_argument(
+        "--signed-rpms-out-dir",
+        type=Path,
+        default=None,
+        help="Directory to write GPG-signed .rpm copies for external release upload",
+    )
+    parser.add_argument(
+        "--require-rpm-signing",
+        action="store_true",
+        help="Fail if rpmsign is unavailable when --gpg-key-id is set",
+    )
+    parser.add_argument(
         "--allow-binary-redistribution",
         action="store_true",
         default=os.environ.get("ALLOW_BINARY_REDISTRIBUTION", "").lower() == "true",
     )
     args = parser.parse_args(argv)
+
+    selected_formats = tuple(f.strip() for f in args.formats.split(",") if f.strip())
 
     manifest = publish_repositories(
         artifacts_dir=args.artifacts_dir,
@@ -222,7 +264,11 @@ def main(argv: list[str] | None = None) -> int:
         allow_binary_redistribution=args.allow_binary_redistribution,
         gpg_key_id=args.gpg_key_id,
         gpg_homedir=args.gpg_homedir,
-        gpg_passphrase=os.environ.get("GPG_PASSPHRASE"),
+        gpg_passphrase=os.environ.get("GPG_PASSPHRASE") or None,
+        formats=selected_formats,
+        rpm_package_base_url=args.rpm_package_base_url,
+        signed_rpms_out_dir=args.signed_rpms_out_dir,
+        require_rpm_signing=args.require_rpm_signing,
     )
     print(json.dumps(manifest, indent=2))
     return 0

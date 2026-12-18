@@ -1,8 +1,16 @@
 """RPM repository metadata generator (`repodata/`) and GPG signing.
 
-Uses `createrepo_c` when installed, with a standards-compliant pure-Python
-fallback (reading RPM headers via `rpm -qp --qf`) so Fedora/RHEL/openSUSE
-repository metadata can be generated and tested on any Linux host with `rpm`.
+Supports two hosting layouts:
+1. Local/all-in-one repository (`package_base_url=None`): `.rpm` files live
+   under `<repo_root>/<arch>/packages/` alongside `repodata/`.
+2. External asset hosting (`package_base_url="https://github.com/.../releases/download/<tag>/"`):
+   Uses standard RPM `primary.xml` `<location xml:base="..." href="..."/>` so
+   large `.rpm` binaries are served directly from GitHub Releases while only
+   tiny `repodata/` files (~20 KB) are deployed to GitHub Pages.
+
+When GPG signing is enabled, `.rpm` files are signed with `rpmsign --addsign`
+BEFORE generating `repodata/` (so SHA-256 and package sizes reflect the signed
+RPM bytes), and `repodata/repomd.xml` is detached-signed as `repomd.xml.asc`.
 """
 
 from __future__ import annotations
@@ -12,11 +20,12 @@ import hashlib
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import time
 from typing import Optional
 import xml.etree.ElementTree as ET
 
-from scripts.publishing.gpg_utils import gpg_detach_sign
+from scripts.publishing.gpg_utils import gpg_detach_sign, rpm_sign_package
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -74,7 +83,12 @@ def _query_rpm_header(rpm_path: Path) -> dict[str, object]:
     }
 
 
-def _generate_repodata_python(repo_dir: Path, rpm_files: list[Path]) -> Path:
+def _generate_repodata_python(
+    repo_dir: Path,
+    rpm_files: list[Path],
+    *,
+    package_base_url: Optional[str] = None,
+) -> Path:
     """Generate valid RPM `repodata/{repomd.xml,primary.xml.gz,filelists.xml.gz,other.xml.gz}`."""
     repodata_dir = repo_dir / "repodata"
     if repodata_dir.exists():
@@ -95,12 +109,17 @@ def _generate_repodata_python(repo_dir: Path, rpm_files: list[Path]) -> Path:
     other_root = ET.Element("otherdata", {"xmlns": ns_other, "packages": str(len(rpm_files))})
 
     now = int(time.time())
+    xml_base = package_base_url.rstrip("/") + "/" if package_base_url else None
 
     for rpm_path in sorted(rpm_files):
         meta = _query_rpm_header(rpm_path)
         pkg_sha = _sha256_file(rpm_path)
         pkg_size = rpm_path.stat().st_size
-        rel_href = rpm_path.relative_to(repo_dir).as_posix()
+
+        if xml_base:
+            location_attrs = {"xml:base": xml_base, "href": rpm_path.name}
+        else:
+            location_attrs = {"href": rpm_path.relative_to(repo_dir).as_posix()}
 
         # primary.xml entry
         pkg_el = ET.SubElement(primary_root, "package", {"type": "rpm"})
@@ -130,7 +149,7 @@ def _generate_repodata_python(repo_dir: Path, rpm_files: list[Path]) -> Path:
                 "archive": str(meta["installed_size"]),
             },
         )
-        ET.SubElement(pkg_el, "location", {"href": rel_href})
+        ET.SubElement(pkg_el, "location", location_attrs)
         fmt_el = ET.SubElement(pkg_el, "format")
         ET.SubElement(fmt_el, "rpm:license").text = str(meta["license"])
         req_el = ET.SubElement(fmt_el, "rpm:requires")
@@ -217,8 +236,17 @@ def build_rpm_repository(
     gpg_key_id: Optional[str] = None,
     gpg_homedir: Optional[Path] = None,
     gpg_passphrase: Optional[str] = None,
+    package_base_url: Optional[str] = None,
+    signed_rpms_out_dir: Optional[Path] = None,
+    require_rpm_signing: bool = False,
 ) -> dict[str, Path]:
-    """Build per-architecture RPM repositories under `repo_root/<arch>/`."""
+    """Build per-architecture RPM repositories under `repo_root/<arch>/`.
+
+    When `package_base_url` is set (e.g. a GitHub Release download URL),
+    `.rpm` files are NOT kept under `repo_root/<arch>/`; instead `primary.xml.gz`
+    references them via `xml:base` and any signed `.rpm` copies are written into
+    `signed_rpms_out_dir` for upload to GitHub Releases.
+    """
     by_arch: dict[str, list[Path]] = {}
     for rpm_path in rpm_files:
         meta = _query_rpm_header(rpm_path)
@@ -226,30 +254,65 @@ def build_rpm_repository(
         by_arch.setdefault(arch, []).append(rpm_path)
 
     createrepo = shutil.which("createrepo_c")
+    rpmsign_available = bool(shutil.which("rpmsign"))
+    if gpg_key_id and require_rpm_signing and not rpmsign_available:
+        raise RuntimeError(
+            "`rpmsign` is required to sign RPM packages for gpgcheck=1, but was not found in PATH."
+        )
+
     repomd_paths: dict[str, Path] = {}
+    if signed_rpms_out_dir is not None:
+        signed_rpms_out_dir.mkdir(parents=True, exist_ok=True)
 
     for arch, arch_rpms in sorted(by_arch.items()):
         arch_dir = repo_root / arch
-        pkg_dir = arch_dir / "packages"
-        pkg_dir.mkdir(parents=True, exist_ok=True)
-        copied: list[Path] = []
-        for src in arch_rpms:
-            dst = pkg_dir / src.name
-            shutil.copy2(src, dst)
-            copied.append(dst)
+        arch_dir.mkdir(parents=True, exist_ok=True)
 
-        if createrepo:
-            proc = subprocess.run(
-                [createrepo, "--checksum", "sha256", str(arch_dir)],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if proc.returncode != 0:
-                raise RuntimeError(f"createrepo_c failed: {proc.stderr}")
-            repomd = arch_dir / "repodata" / "repomd.xml"
-        else:
-            repomd = _generate_repodata_python(arch_dir, copied)
+        with tempfile.TemporaryDirectory(prefix=f"ag-rpmrepo-{arch}-") as tmp_str:
+            tmp_work = Path(tmp_str)
+            if package_base_url:
+                scan_dir = tmp_work
+                rpm_dest_dir = tmp_work
+            else:
+                scan_dir = arch_dir
+                rpm_dest_dir = arch_dir / "packages"
+                rpm_dest_dir.mkdir(parents=True, exist_ok=True)
+
+            staged_rpms: list[Path] = []
+            for src in arch_rpms:
+                dst = rpm_dest_dir / src.name
+                shutil.copy2(src, dst)
+                if gpg_key_id and rpmsign_available:
+                    rpm_sign_package(
+                        dst,
+                        key_id=gpg_key_id,
+                        gpg_homedir=gpg_homedir,
+                        passphrase=gpg_passphrase,
+                    )
+                if signed_rpms_out_dir is not None:
+                    shutil.copy2(dst, signed_rpms_out_dir / dst.name)
+                staged_rpms.append(dst)
+
+            if createrepo:
+                cmd = [createrepo, "--checksum", "sha256"]
+                if package_base_url:
+                    cmd.extend(["--baseurl", package_base_url.rstrip("/") + "/"])
+                cmd.append(str(scan_dir))
+                proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+                if proc.returncode != 0:
+                    raise RuntimeError(f"createrepo_c failed: {proc.stderr}")
+                if package_base_url:
+                    dest_repodata = arch_dir / "repodata"
+                    if dest_repodata.exists():
+                        shutil.rmtree(dest_repodata)
+                    shutil.copytree(scan_dir / "repodata", dest_repodata)
+                repomd = arch_dir / "repodata" / "repomd.xml"
+            else:
+                repomd = _generate_repodata_python(
+                    arch_dir,
+                    staged_rpms,
+                    package_base_url=package_base_url,
+                )
 
         if gpg_key_id:
             gpg_detach_sign(

@@ -17,4 +17,6 @@ out/
 *.asc
 *.gpg
 !docs/**/*.asc
+!repo/**/*.asc
+!repo/**/*.gpg
 .DS_Store

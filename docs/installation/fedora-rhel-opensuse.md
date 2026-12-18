@@ -31,9 +31,11 @@ python3 -m scripts.install_local --format rpm --output-dir dist --install
 
 ---
 
-## Option B: Installing from a Native RPM Repository (Authorized / Self-Hosted Mirror)
+## Option B: Installing from a Native RPM Repository (GitHub Actions + Pages / Self-Hosted Mirror)
 
-If your organization or maintainer hosts a signed Linux Antigravity RPM repository at `REPO_URL`:
+See [github-rpm-repo-setup.md](github-rpm-repo-setup.md) to enable automatic 6-hour GPG-signed RPM repository publishing directly from this GitHub repository (`.rpm` binaries on GitHub Releases, `repodata/` on GitHub Pages).
+
+If your repository is published at `REPO_URL` (for example `https://<your-username>.github.io/<your-repo>/repo`):
 
 ### Fedora / RHEL / Rocky / AlmaLinux
 

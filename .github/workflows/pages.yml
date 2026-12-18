@@ -6,6 +6,7 @@ on:
     paths:
       - "website/**"
       - "data/releases.json"
+      - "repo/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -28,11 +29,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Assemble static site with live releases.json
+      - name: Assemble static site with live releases.json and RPM repository metadata
         run: |
           mkdir -p _site/data
           cp -r website/* _site/
           cp data/releases.json _site/data/releases.json
+          if [ -d repo ]; then
+            cp -r repo _site/repo
+          fi
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

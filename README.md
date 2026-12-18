@@ -55,7 +55,7 @@ python3 -m scripts.install_local --output-dir dist --install
 
 ### Option 2: Distribution-Specific Guides (Local Build & Native Repository Setup)
 
-- **Fedora / RHEL / Rocky / AlmaLinux / openSUSE**: [docs/installation/fedora-rhel-opensuse.md](docs/installation/fedora-rhel-opensuse.md)
+- **Fedora / RHEL / Rocky / AlmaLinux / openSUSE**: [docs/installation/fedora-rhel-opensuse.md](docs/installation/fedora-rhel-opensuse.md) (and [GitHub Actions Native RPM Repo Setup](docs/installation/github-rpm-repo-setup.md))
 - **Debian / Ubuntu / Linux Mint / Pop!_OS**: [docs/installation/debian-ubuntu.md](docs/installation/debian-ubuntu.md)
 - **Arch Linux / EndeavourOS**: [docs/installation/arch.md](docs/installation/arch.md)
 - **AppImage**: [docs/installation/appimage.md](docs/installation/appimage.md)

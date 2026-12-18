@@ -47,6 +47,8 @@ jobs:
     uses: ./.github/workflows/publish-packages.yml
     permissions:
       contents: write
+      pages: write
+      id-token: write
     with:
       version: ${{ needs.check.outputs.version }}
       build_id: ${{ needs.check.outputs.build_id }}

@@ -6,46 +6,33 @@
     "build_id": "6194469217894400",
     "full_release_id": "2.42.0-6194469217894400",
     "package_release": "1",
-    "upstream_released_at": "2026-12-17T21:42:54Z",
-    "electron_version": "44.9.1",
-    "executable_relpath": "antigravity-app",
     "architectures": [
       "x86_64",
       "aarch64"
     ],
+    "distribution_mode": "github_rpm_repository",
     "upstream_urls": {
-      "x86_64": {
-        "tar_gz": "https://storage.googleapis.com/antigravity-public/antigravity-hub/2.42.0-6194469217894400/linux-x64/Antigravity.tar.gz",
-        "appimage": "https://storage.googleapis.com/antigravity-public/antigravity-hub/2.42.0-6194469217894400/linux-x64/Antigravity.AppImage"
-      },
-      "aarch64": {
-        "tar_gz": "https://storage.googleapis.com/antigravity-public/antigravity-hub/2.42.0-6194469217894400/linux-arm/Antigravity.tar.gz",
-        "appimage": "https://storage.googleapis.com/antigravity-public/antigravity-hub/2.42.0-6194469217894400/linux-arm/Antigravity.AppImage"
-      }
+      "x86_64": "https://storage.googleapis.com/antigravity-public/antigravity-hub/2.42.0-6194469217894400/linux-x64/Antigravity.tar.gz",
+      "aarch64": "https://storage.googleapis.com/antigravity-public/antigravity-hub/2.42.0-6194469217894400/linux-arm/Antigravity.tar.gz"
     },
     "checksums": {
       "x86_64": {
-        "tar_gz_size_bytes": 234426772,
         "tar_gz_sha256": "3d676365baf5620584ddd81e14f25b62d6886f8dd75305ec06d2827cbf8987b2",
         "tar_gz_sha512": "55f6fb9f31942c8d5baeb90b197befca64cf0e83eace635f3d1d65675728a952926c51983d073feca8a041afaceab63fe7ad2a50e596208b171a7090b0e6b1ee",
         "tar_gz_crc32c_b64": "9VkrMg==",
-        "tar_gz_upstream_auth_level": "transport_and_gcs_crc32c",
-        "appimage_size_bytes": 244057424,
-        "appimage_manifest_sha512_b64": "hzno2AjbcQ/SJzzoSiOoduB3/3UGoH/Bx/OhSweHr/EhsYTo4X5ezN40iUu1keGZHTFRNZmkz34cF3AMFrDaRg==",
-        "appimage_crc32c_b64": "+hpWNw==",
-        "appimage_upstream_auth_level": "manifest_sha512"
+        "tar_gz_size_bytes": 234426772,
+        "tar_gz_upstream_auth_level": "transport_and_gcs_crc32c"
       },
       "aarch64": {
-        "tar_gz_size_bytes": 226212103,
+        "tar_gz_sha256": "0c1208bbbdaec55b5df080f0964d0ad9175d13e3d70def82fe4858d549d89175",
+        "tar_gz_sha512": "f9ce934e24ebeaf1f6912709f88370a48d2f356403bae83e4d5b1fffc5de88ca859ac068487bdfea47ff82985af9881f4a2073b15f5cfb519adaec20d921aeff",
         "tar_gz_crc32c_b64": "TxmlyQ==",
-        "tar_gz_upstream_auth_level": "transport_and_gcs_crc32c",
-        "appimage_size_bytes": 236106881,
-        "appimage_crc32c_b64": "l1CRlA=="
+        "tar_gz_size_bytes": 226212103,
+        "tar_gz_upstream_auth_level": "transport_and_gcs_crc32c"
       }
     },
-    "distribution_mode": "recipe_and_local_build",
-    "status": "verified",
-    "published_at": "2026-12-18T20:30:00Z"
+    "status": "published",
+    "published_at": "2026-12-18T21:11:16Z"
   },
   "previous_release": null,
   "pending_release": null,

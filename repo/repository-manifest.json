@@ -1,0 +1,22 @@
+{
+  "version": "2.42.0",
+  "build_id": "6194469217894400",
+  "full_release_id": "2.42.0-6194469217894400",
+  "published_at": "2026-12-18T21:11:19Z",
+  "base_url": "https://goldenlobster.github.io/antigravity/repo",
+  "signed": true,
+  "formats": {
+    "rpm": {
+      "architectures": [
+        "aarch64",
+        "x86_64"
+      ],
+      "packages": [
+        "antigravity-2.42.0-1.aarch64.rpm",
+        "antigravity-2.42.0-1.x86_64.rpm"
+      ],
+      "signed": true,
+      "package_base_url": "https://github.com/GoldenLobster/antigravity/releases/download/v2.42.0-6194469217894400/"
+    }
+  }
+}

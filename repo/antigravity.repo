@@ -1,0 +1,8 @@
+[linux-antigravity]
+name=Linux Antigravity (Community Repository)
+baseurl=https://goldenlobster.github.io/antigravity/repo/rpm/$basearch/
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://goldenlobster.github.io/antigravity/repo/gpg-key.asc
+metadata_expire=6h

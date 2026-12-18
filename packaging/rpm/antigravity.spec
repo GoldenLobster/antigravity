@@ -18,6 +18,7 @@ Summary:        Google Antigravity - Agentic Desktop Application (unofficial com
 License:        Proprietary
 URL:            https://antigravity.google
 ExclusiveArch:  x86_64 aarch64
+AutoReqProv:    no
 
 Source0:        antigravity-staged.tar.gz
 

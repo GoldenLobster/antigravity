@@ -55,19 +55,29 @@ _CRC32C_TABLE = _build_crc32c_table()
 
 
 def _load_fast_crc32c():
-    """Use C-accelerated `google_crc32c` or `crc32c` if installed, else None."""
+    """Use C-accelerated `google_crc32c` or `crc32c` if installed and self-test passes."""
+    candidates = []
     try:
         import google_crc32c  # type: ignore
 
-        return lambda data, init=0: google_crc32c.value(data, init)
+        # google_crc32c.extend takes (crc, chunk), whereas value() takes only (chunk)
+        candidates.append(lambda data, init=0: int(google_crc32c.extend(init, data)))
     except ImportError:
         pass
     try:
         import crc32c  # type: ignore
 
-        return lambda data, init=0: crc32c.crc32c(data, init)
+        candidates.append(lambda data, init=0: int(crc32c.crc32c(data, init)))
     except ImportError:
         pass
+
+    for fn in candidates:
+        try:
+            # Verify incremental RFC 3720 vector ("1234" + "56789" -> 0xE3069283)
+            if fn(b"56789", fn(b"1234", 0)) == 0xE3069283:
+                return fn
+        except Exception:
+            continue
     return None
 
 

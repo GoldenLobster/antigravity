@@ -22,6 +22,45 @@ def test_rfc3720_crc32c_vector() -> None:
     crc = crc32c_update(b"123456789")
     assert crc == 0xE3069283
     assert crc32c_to_b64(crc) == base64.b64encode(bytes.fromhex("e3069283")).decode("ascii")
+    # Incremental multi-chunk update must produce identical result
+    inc = crc32c_update(b"56789", crc32c_update(b"1234", 0))
+    assert inc == 0xE3069283
+
+
+def test_load_fast_crc32c_uses_google_crc32c_extend_order() -> None:
+    import sys
+    import types
+    import scripts.upstream.verifier as verifier
+
+    # Simulate google_crc32c where value() takes 1 arg and extend(crc, data) takes 2 args
+    fake_mod = types.ModuleType("google_crc32c")
+
+    def fake_value(data: bytes) -> int:
+        return verifier._CRC32C_TABLE[0]  # wrong if called with 2 args -> TypeError
+
+    def fake_extend(crc: int, data: bytes) -> int:
+        # Delegate to pure-Python reference
+        saved = verifier._FAST_CRC32C
+        verifier._FAST_CRC32C = None
+        try:
+            return verifier.crc32c_update(data, crc)
+        finally:
+            verifier._FAST_CRC32C = saved
+
+    fake_mod.value = fake_value  # type: ignore[attr-defined]
+    fake_mod.extend = fake_extend  # type: ignore[attr-defined]
+
+    prev = sys.modules.get("google_crc32c")
+    sys.modules["google_crc32c"] = fake_mod
+    try:
+        fn = verifier._load_fast_crc32c()
+        assert fn is not None
+        assert fn(b"56789", fn(b"1234", 0)) == 0xE3069283
+    finally:
+        if prev is None:
+            sys.modules.pop("google_crc32c", None)
+        else:
+            sys.modules["google_crc32c"] = prev
 
 
 def test_parse_x_goog_hash_header() -> None:

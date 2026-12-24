@@ -3,8 +3,8 @@
 # Not affiliated with, endorsed by, or maintained by Google LLC.
 
 pkgname=antigravity
-pkgver=2.43.0
-_build=5263520628080640
+pkgver=2.43.1
+_build=4643048328658944
 pkgrel=1
 pkgdesc='Google Antigravity - Agentic Desktop Application (unofficial community package)'
 arch=('x86_64' 'aarch64')
@@ -59,10 +59,10 @@ sha256sums=(
   'SKIP'
 )
 sha256sums_x86_64=(
-  '33bbb3033bc1eb97157d122200b7a6bfdf0b5fc50e0e55c5a3eca4b197f3b1f6'
+  '2aed59bc5be8c50df6b3b7500ba79b873dccd77d808606e87ce54f1971cce44a'
 )
 sha256sums_aarch64=(
-  '0bc36375fb24025f8391bd65de7789f9c0a28c26f5f80572a5052e6cbb36a7b4'
+  '78a736776174209c47cc000b524e0adf69bf3eb577178630a58adcfc170bd311'
 )
 
 package() {
